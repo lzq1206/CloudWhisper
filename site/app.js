@@ -68,7 +68,7 @@ function group(id, change) {
 }
 $("daylight").onclick = () => {
   stop();
-  const i = data.past.findLastIndex((f) => f.light === "day");
+  const i = lastMatch(data.past, (f) => f.light === "day");
   if (i >= 0) go(i);
 };
 group("color", (i) => {
@@ -83,7 +83,7 @@ group("mode", (i) => {
 });
 group("layer", (i) => {
   layer = i;
-  showRegion();
+  if (typeof showRegion === "function") showRegion();
   update();
 });
 group("models", (i) => {
@@ -125,7 +125,9 @@ function table(rows) {
 function stats() {
   if (mode === 2) return;
   const valid = (period ? data.past : [frame()]).filter((f) =>
-    models.every((k) => f[k + "Score"]?.every(Number.isFinite)),
+    models.every(
+      (k) => f[k + "Score"] && f[k + "Score"].every(Number.isFinite),
+    ),
   );
   $("sample").textContent =
     (period
@@ -171,12 +173,15 @@ function stats() {
 const cache = new Map();
 async function asset(file) {
   if (cache.has(file)) return cache.get(file);
-  const r = await fetch("data/" + file);
-  if (!r.ok) throw Error(file);
-  const obj = file.endsWith(".bin")
-    ? new Uint8Array(await r.arrayBuffer())
-    : await createImageBitmap(await r.blob());
-  if (obj.length !== undefined && obj.length !== 3 * N) throw Error(file);
+  const raw = await requestBytes("data/" + file);
+  const obj = /\.(bin|mask)$/.test(file)
+    ? raw
+    : await imageFromBytes(raw, file);
+  if (
+    obj.length !== undefined &&
+    obj.length !== (file.endsWith(".mask") ? 1205 * 905 : 3 * N)
+  )
+    throw Error(file);
   if (cache.size >= 42) cache.delete(cache.keys().next().value);
   cache.set(file, obj);
   return obj;
@@ -191,16 +196,32 @@ function raster(w, h, paint) {
 }
 function sat(rgb, mask) {
   return raster(1205, 905, (g, w, h) => {
-    g.drawImage(mask, 0, 0);
-    const a = g.getImageData(0, 0, w, h).data;
-    g.drawImage(rgb, 0, 0);
-    const im = g.getImageData(0, 0, w, h);
-    for (let i = 0; i < a.length; i += 4) {
-      if (a[i] === 4) {
-        im.data.set([125, 141, 154, 95], i);
-      } else if (!a[i] || (layer && a[i] !== layer)) im.data[i + 3] = 0;
+    // Keep raw class IDs out of the browser colour pipeline in production.
+    let labels = mask;
+    if (!(mask instanceof Uint8Array)) {
+      g.drawImage(mask, 0, 0);
+      const a = g.getImageData(0, 0, w, h).data;
+      labels = new Uint8Array(w * h);
+      for (let j = 0; j < labels.length; j++) labels[j] = a[4 * j];
     }
-    g.putImageData(im, 0, 0);
+    // Composite with an explicit alpha mask. No RGB readback or colour-space
+    // conversion participates in the layer decision.
+    const alpha = g.createImageData(w, h);
+    const invalid = g.createImageData(w, h);
+    for (let j = 0; j < labels.length; j++) {
+      const k = labels[j];
+      if (k === 4) invalid.data.set([125, 141, 154, 95], j * 4);
+      else if (k && (!layer || k === layer)) alpha.data[j * 4 + 3] = 255;
+    }
+    g.putImageData(alpha, 0, 0);
+    g.globalCompositeOperation = "source-in";
+    g.drawImage(rgb, 0, 0);
+    g.globalCompositeOperation = "source-over";
+    g.drawImage(
+      raster(w, h, (c) => c.putImageData(invalid, 0, 0)),
+      0,
+      0,
+    );
   });
 }
 function forecast(a, obs) {
@@ -239,8 +260,24 @@ function forecast(a, obs) {
   });
 }
 function draw() {
-  const scale = canvas.width / canvas.clientWidth;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  // Match the canvas backing store to the physical display. Avoid subsampling
+  // a large CSS-scaled canvas with the mobile compositor.
+  const width = Math.min(
+    1200,
+    Math.max(
+      240,
+      Math.round((canvas.clientWidth * (window.devicePixelRatio || 1)) / 4) * 4,
+    ),
+  );
+  if (canvas.width !== width) {
+    canvas.width = width;
+    canvas.height = (width * 3) / 4;
+  }
+  const ratio = width / 1200;
+  const scale = 1200 / canvas.clientWidth;
+  ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = "high";
   ctx.clearRect(0, 0, 1200, 900);
   ctx.save();
   ctx.translate(dx, dy);
@@ -386,32 +423,88 @@ async function update() {
     });
   }
   stats();
+  if ($("preview") && (mode || index !== latest() || trueColor || layer))
+    $("preview").hidden = true;
+  $("failure").hidden = true;
   fields = {};
   tiles = [];
   draw();
   local();
   $("notice").textContent = "加载中…";
   try {
-    const list = ["S", ...models].filter((k) => f[k]),
-      need = !mode || overlay;
+    const need = !mode || overlay;
     if (((need || diff) && !f.S) || (mode && !f[key()])) throw Error("missing");
-    const [arrays, rgb, mask] = await Promise.all([
-      Promise.all(list.map((k) => asset(f[k] + ".bin"))),
-      need && asset(f.S + (photo ? "-rgb.webp" : ".webp")),
-      need && (!photo || layer) && asset(f.S + ".png"),
-    ]);
-    if (seq !== token) return;
-    fields = Object.fromEntries(list.map((k, i) => [k, arrays[i]]));
-    if (need) tiles.push([mask ? sat(rgb, mask) : rgb, false]);
-    if (mode)
+    const list = ["S", ...models].filter((k) => f[k]);
+    const missing = [];
+    const arrays = list.map(async (k) => {
+      try {
+        const a = await asset(f[k] + ".bin");
+        if (seq === token) {
+          fields[k] = a;
+          local();
+        }
+      } catch (e) {
+        missing.push(k);
+      }
+    });
+    if (need) {
+      const [rgb, mask] = await Promise.all([
+        asset(f.S + (photo ? "-rgb.webp" : ".webp")),
+        (!photo || layer) && asset(f.S + (window.files ? ".mask" : ".png")),
+      ]);
+      if (seq !== token) return;
+      tiles.push([mask ? sat(rgb, mask) : rgb, false]);
+      $("notice").textContent = "";
+      if ($("preview")) $("preview").hidden = true;
+      draw();
+    }
+    if (mode) {
+      await Promise.all(
+        arrays.filter((_, i) => list[i] === key() || (diff && list[i] === "S")),
+      );
+      if (seq !== token) return;
+      if (!fields[key()] || (diff && !fields.S)) throw Error("model");
       tiles.push([forecast(fields[key()], diff ? fields.S : null), overlay]);
-    $("notice").textContent = "";
-    draw();
-    local();
+      $("notice").textContent = "";
+      if ($("preview")) $("preview").hidden = true;
+      draw();
+    }
+    await Promise.all(arrays);
+    if (seq === token && missing.length)
+      failure(
+        missing.map((k) => (k === "S" ? "卫星" : k)).join("、") +
+          " 格点数据加载失败，已保留可用图层。",
+      );
   } catch (e) {
-    if (seq === token) $("notice").textContent = "该时次数据暂缺，请切换时间";
+    if (seq !== token) return;
+    $("notice").textContent = "";
+    stop();
+    failure(
+      e.message === "missing"
+        ? "该时次源数据暂缺。"
+        : tiles.length
+          ? "预报加载失败，当前仅显示卫星。"
+          : "此帧加载失败，请重试或回到最新实况。",
+    );
   }
 }
+function failure(message) {
+  $("reason").textContent = message;
+  $("failure").hidden = false;
+}
+$("retry").onclick = () => (data ? update() : location.reload());
+$("backNow").onclick = () => {
+  if (!data) return location.reload();
+  stop();
+  $("mode").children[0].click();
+  $("color").children[0].click();
+  go(latest());
+};
+if (window.offlineCopy) {
+  $("download").hidden = true;
+  $("accessNote").textContent = "离线快照 · 数据固定在下载时次，不自动更新";
+}
+
 function stop() {
   clearTimeout(timer);
   timer = null;
@@ -480,7 +573,7 @@ canvas.onpointerup = (e) => {
   const [x, y] = pos(e);
   if (drag && Math.hypot(x - drag[0], y - drag[1]) < 10) {
     point = [(x - dx) / zoom, (y - dy) / zoom];
-    pickArea();
+    if (typeof pickArea === "function") pickArea();
     local();
     draw();
   }
@@ -488,16 +581,17 @@ canvas.onpointerup = (e) => {
 };
 canvas.onpointercancel = () => (drag = null);
 land.onload = draw;
-land.src = "land.png";
+land.src = embedded["land.png"]
+  ? "data:image/png;base64," + embedded["land.png"]
+  : "land.png";
 window.onresize = draw;
 function latest() {
   return Math.max(
     0,
-    data.past.findLastIndex((f) => f.S),
+    lastMatch(data.past, (f) => f.S),
   );
 }
-fetch("data/index.json", { cache: "no-store" })
-  .then((r) => r.json())
+readJSON("data/index.json")
   .then((d) => {
     data = d;
     index = latest();
@@ -507,13 +601,13 @@ fetch("data/index.json", { cache: "no-store" })
       Date.now() - Date.parse(last) > 21600000,
     );
     $("status").textContent =
-      "最新观测 " +
+      (window.offlineCopy ? "离线观测 " : "最新观测 ") +
       fmt(last) +
       " 北京时间" +
       (Date.now() - Date.parse(last) > 21600000 ? " · 更新延迟" : "");
     update();
   })
   .catch(() => {
-    $("notice").textContent = "数据读取失败，请稍后刷新";
+    failure("读取失败，请重新加载页面。");
     $("status").textContent = "暂时离线";
   });

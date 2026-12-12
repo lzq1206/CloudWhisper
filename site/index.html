@@ -3,6 +3,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <meta name="theme-color" content="#07131f" />
+  <link rel="icon" href="data:," />
   <title>CloudWhisper · 东亚云图</title>
   <link rel="stylesheet" href="style.css" />
   <header>
@@ -44,6 +45,10 @@
             ><button id="home">复位</button>
           </div>
           <div id="legend"></div>
+        </div>
+        <div id="failure" hidden>
+          <span id="reason"></span><button id="retry">重试</button
+          ><button id="backNow">回到最新实况</button>
         </div>
         <div class="time">
           <div class="row">
@@ -136,6 +141,12 @@
       </aside>
     </div>
     <footer>
+      <div id="access">
+        <a href="offline.html" download="CloudWhisper.html" id="download"
+          >下载完整离线版</a
+        >
+        <span id="accessNote">含本次全部时次，保存后可断网查看</span>
+      </div>
       JMA Himawari-9 / NOAA NESDIS　·　<a
         href="https://www.ecmwf.int/en/forecasts/datasets/open-data"
         >ECMWF Open Data</a
@@ -149,6 +160,9 @@
   <dialog id="info">
     <button id="close">关闭</button>
     <h2>读图与检验方法</h2>
+    <p>
+      首页内置最新云图和区域评分。历史与其他预报按需读取，网络不稳时可下载完整离线版。分层显示对云团内部的细小孔洞做平滑，仅改善显示，检验和点选数值仍使用原始观测。
+    </p>
     <p>
       真彩色使用葵花 9 号 B03、B02、B01
       可见光反射率作为红、绿、蓝通道，经日照校正和亮度调整。晨昏按太阳高度渐变，夜间用红外灰度显示。选择单层时只保留相应云顶。
@@ -191,6 +205,7 @@
       >
     </p>
   </dialog>
+  <script src="loader.js" defer></script>
   <script src="app.js" defer></script>
   <script src="regions.js" defer></script>
 </html>

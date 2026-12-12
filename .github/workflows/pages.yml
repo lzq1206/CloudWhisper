@@ -33,6 +33,7 @@ jobs:
           restore-keys: weather-v1-
       - run: python -m unittest
       - run: python build.py
+      - run: python publish.py
       - uses: actions/cache/save@v4
         if: always() && hashFiles('cache/*.npz') != ''
         with:
@@ -40,6 +41,6 @@ jobs:
           key: weather-v1-${{ github.run_id }}-${{ github.run_attempt }}
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: dist
       - uses: actions/deploy-pages@v4
         id: deploy

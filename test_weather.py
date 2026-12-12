@@ -51,6 +51,23 @@ class WeatherTests(unittest.TestCase):
         np.testing.assert_allclose(e[:, 0, 1], [7, 20])
         np.testing.assert_allclose(e[:, 0, 2], [7, 20])
 
+    def test_display_only(self):
+        from publish import display_cloud
+
+        level = np.ones((12, 12), dtype="uint8")
+        level[3, 3] = 0
+        level[3, 7] = 4
+        level[6:10, 6:10] = 0
+        rgb = np.full((12, 12, 3), 160, dtype="uint8")
+        rgb[level != 1] = 0
+        mask, display = display_cloud(level, rgb)
+        self.assertEqual(mask[3, 3], 1)
+        self.assertEqual(mask[7, 7], 0)
+        self.assertEqual(mask[3, 7], 4)
+        self.assertEqual(display[3, 3, 1], 160)
+        self.assertEqual(level[3, 3], 0)
+        self.assertEqual(rgb[3, 3, 1], 0)
+
     def test_mae(self):
         obs = np.zeros((3, 181, 241))
         obs[:, 0, :] = np.nan

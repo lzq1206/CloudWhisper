@@ -21,7 +21,8 @@ Pages 来源设为 GitHub Actions。工作流在推送、手动运行和每 3 �
 python -m pip install -r requirements.txt
 python -m unittest
 python build.py
-python -m http.server 3000 --directory site
+python publish.py
+python -m http.server 3000 --directory dist
 ```
 
 `cache/` 存放可复用的分时次产品，`site/data/` 为发布时生成的文件。每个 .bin 文件为低、中、高三层的 uint8 云量百分数，各层 181 行 × 241 列，由北向南、由西向东，255 表示无可用观测。
@@ -33,3 +34,10 @@ python -m http.server 3000 --directory site
 省级和地级边界来自[阿里云 DataV](https://datav.aliyun.com/portal/school/atlas/area_selector)，仅作简化示意。site/areas.json 中 rings 使用 1200×900 画布坐标，cells 是原始行政区内 0.25° 格点中心的行优先索引。无可用地市边界时优先使用省级范围，范围外可用就近 5×5 格点。行政区跨越地图边缘时只统计图内部分。
 
 regional.py 逐时分层按有效格点面积加权计算绝对误差，再平均最近 48 小时的配对时次。区域综合值对三层的时间平均等权，遮挡导致每层有效时次数可能不同，每个参与比较的层不足 3 个时次时不排名。regions.json 和 nearby.dat 每条记录按 EC 三层、GFS 三层、配对时次三层排列，误差以 0.1 个百分点计，附近格点文件为小端 uint16。
+
+
+## 弱网与移动端
+
+`publish.py` 生成 dist 目录。首页按顺序内置静态预览、最新分层图、格点、首个未来预报、行政区检验以及最近白天的可见光合成。浏览器只需能访问本站，不直接访问气象源站。其余时次按需请求，超时重试，单个模式失败不影响可用卫星图。若网络无法连接 GitHub Pages，页面也无法首次加载。可提前下载 offline.html，文件内含本次构建的全部时次，离线时不更新。
+
+发布版以 gzip 压缩的原始字节传输云层类别，避免浏览器的灰度色彩转换改变类别。显示副本仅对周围 8 点中至少 6 点有云的晴空小孔填入邻域主类颜色，缺测点不填。后台评分及格点观测仍基于未经平滑的原始分类。解压采用随页面打包的 fflate 0.8.2，授权见 vendor/fflate.LICENSE。

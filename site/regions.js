@@ -76,6 +76,8 @@ function showRegion() {
 function pickArea() {
   if (!point || !regionalScores) return;
   const [x, y] = point;
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
   choices = [false, true].map((p) =>
     areas.find(
       (a) =>
@@ -84,6 +86,7 @@ function pickArea() {
         ctx.isPointInPath(a.path, x, y, "evenodd"),
     ),
   );
+  ctx.restore();
   const box = new Path2D();
   box.rect(Math.round(x / 5) * 5 - 12.5, Math.round(y / 5) * 5 - 12.5, 25, 25);
   choices.push({ name: "附近 5×5 格点", path: box });
@@ -93,7 +96,7 @@ function pickArea() {
 let outlineCache;
 function borders() {
   const key = [dx, dy, zoom, ...outlines.map((t) => t.checked)].join();
-  if (outlineCache?.key !== key) {
+  if (!outlineCache || outlineCache.key !== key) {
     const overlay = raster(1200, 900, (g) => {
       g.translate(dx, dy);
       g.scale(zoom, zoom);
@@ -102,7 +105,7 @@ function borders() {
     outlineCache = { key, overlay };
   }
   ctx.save();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.setTransform(canvas.width / 1200, 0, 0, canvas.height / 900, 0, 0);
   ctx.globalAlpha = 1;
   ctx.drawImage(outlineCache.overlay, 0, 0);
   ctx.restore();
@@ -134,9 +137,11 @@ function renderLines(ctx) {
   }
 }
 Promise.all([
-  fetch("areas.json").then((r) => r.json()),
-  fetch("data/regions.json").then((r) => r.json()),
-  fetch("data/nearby.dat").then((r) => r.arrayBuffer()),
+  readJSON("areas.json"),
+  readJSON("data/regions.json"),
+  requestBytes("data/nearby.dat").then((b) =>
+    b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength),
+  ),
 ])
   .then(([list, scores, buf]) => {
     nearby = new Uint16Array(buf);
