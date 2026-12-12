@@ -57,14 +57,17 @@ const series = () => (mode === 2 ? data.future : data.past),
   key = () => models[model],
   layers = () => (layer ? [layer - 1] : [0, 1, 2]);
 function group(id, change) {
-  [...$(id).children].forEach(
-    (b, i) =>
-      (b.onclick = () => {
-        if (!data) return;
-        for (const c of $(id).children) c.classList.toggle("on", b === c);
-        change(i);
-      }),
-  );
+  [...$(id).children].forEach((b, i) => {
+    b.setAttribute("aria-pressed", String(b.classList.contains("on")));
+    b.onclick = () => {
+      if (!data) return;
+      for (const c of $(id).children) {
+        c.classList.toggle("on", b === c);
+        c.setAttribute("aria-pressed", String(b === c));
+      }
+      change(i);
+    };
+  });
 }
 $("daylight").onclick = () => {
   stop();
@@ -307,8 +310,12 @@ function draw() {
   for (const [name, x, y] of cities) {
     const u = (x - 90) * 20 * zoom + dx,
       v = (55 - y) * 20 * zoom + dy;
-    ctx.strokeText(name, u + 7, v);
-    ctx.fillText(name, u + 7, v);
+    const labelWidth = ctx.measureText(name).width;
+    const tx =
+      u + labelWidth + 7 > 1200 - 48 * scale ? u - labelWidth - 7 : u + 7;
+    const ty = scale > 2 && name === "乌兰巴托" ? v + 35 : v;
+    ctx.strokeText(name, tx, ty);
+    ctx.fillText(name, tx, ty);
     ctx.beginPath();
     ctx.arc(u, v, 4, 0, 7);
     ctx.stroke();
@@ -358,6 +365,10 @@ async function update() {
   $("step").textContent = index + 1 + " / " + series().length;
   $("slider").max = series().length - 1;
   $("slider").value = index;
+  $("slider").style.setProperty(
+    "--progress",
+    (100 * index) / Math.max(1, series().length - 1) + "%",
+  );
   $("ticks").innerHTML = Array.from(
     { length: 5 },
     (_, i) =>
@@ -508,7 +519,7 @@ if (window.offlineCopy) {
 function stop() {
   clearTimeout(timer);
   timer = null;
-  $("play").textContent = "▶";
+  $("play").setAttribute("aria-pressed", "false");
 }
 function go(i) {
   if (!data) return;
@@ -524,7 +535,7 @@ $("next").onclick = () => go(index + 1);
 $("play").onclick = () => {
   if (!data) return;
   if (timer) return stop();
-  $("play").textContent = "Ⅱ";
+  $("play").setAttribute("aria-pressed", "true");
   async function advance() {
     await go(index + 1);
     if (timer) timer = setTimeout(advance, 900);
@@ -611,3 +622,48 @@ readJSON("data/index.json")
     failure("读取失败，请重新加载页面。");
     $("status").textContent = "暂时离线";
   });
+
+$("sources").onclick = () => $("credits").showModal();
+$("closeCredits").onclick = () => $("credits").close();
+$("method").onclick = () => $("info").showModal();
+$("returnLive").onclick = () => {
+  if (!data) return;
+  stop();
+  $("mode").children[0].click();
+  $("layer").children[0].click();
+  $("color").children[0].click();
+  $("home").click();
+  $("clearArea").click();
+  go(latest());
+};
+function expandMap(on) {
+  document.body.classList.toggle("expanded", on);
+  $("expand").setAttribute("aria-pressed", String(on));
+  $("expand").title = on ? "退出大图" : "展开云图";
+  $("expand").setAttribute("aria-label", $("expand").title);
+  draw();
+}
+$("expand").onclick = () =>
+  expandMap(!document.body.classList.contains("expanded"));
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && document.body.classList.contains("expanded"))
+    expandMap(false);
+});
+if (
+  !window.offlineCopy &&
+  !matchMedia("(prefers-reduced-motion: reduce)").matches &&
+  !(navigator.connection && navigator.connection.saveData) &&
+  "IntersectionObserver" in window
+) {
+  const observer = new IntersectionObserver(
+    ([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      import("./footer.js").catch(() => {
+        /* Keep the inline poster on slow connections. */
+      });
+    },
+    { threshold: 0.15 },
+  );
+  observer.observe($("cta"));
+}

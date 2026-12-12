@@ -15,9 +15,11 @@ https://lzq1206.github.io/CloudWhisper/
 
 Pages 来源设为 GitHub Actions。工作流在推送、手动运行和每 3 小时第 42 分钟触发。首轮下载约 20 GB，后续复用压缩缓存。数据源不完整时保留时间轴缺口，若没有配对检验或没有双模式预报，工作流停止发布以保留上一版。
 
-本地使用 Python 3.12，在仓库根目录运行以下命令。
+本地使用 Python 3.12 和 Node.js 24，在仓库根目录运行以下命令。
 
 ```sh
+npm ci --ignore-scripts
+npm run build
 python -m pip install -r requirements.txt
 python -m unittest
 python build.py
@@ -41,3 +43,8 @@ regional.py 逐时分层按有效格点面积加权计算绝对误差，再平�
 `publish.py` 生成 dist 目录。首页按顺序内置静态预览、最新分层图、格点、首个未来预报、行政区检验以及最近白天的可见光合成。浏览器只需能访问本站，不直接访问气象源站。其余时次按需请求，超时重试，单个模式失败不影响可用卫星图。若网络无法连接 GitHub Pages，页面也无法首次加载。可提前下载 offline.html，文件内含本次构建的全部时次，离线时不更新。
 
 发布版以 gzip 压缩的原始字节传输云层类别，避免浏览器的灰度色彩转换改变类别。显示副本仅对周围 8 点中至少 6 点有云的晴空小孔填入邻域主类颜色，缺测点不填。后台评分及格点观测仍基于未经平滑的原始分类。解压采用随页面打包的 fflate 0.8.2，授权见 vendor/fflate.LICENSE。
+
+
+## 界面与视频
+
+React、Vite 和 Tailwind CSS 负责构建页脚和 Lucide 图标，发布脚本将预渲染内容、字体及静态封面写入首页。页脚进入视口后才加载播放器。本站 HLS 短片基于 2026 年 12 月 12 日 03 UTC 的葵花 9 号云图纹理渲染，地球弧面、光照和运动为装饰效果，不作为气象观测使用。浏览器启用省流量或减少动态效果时，以及使用离线版时，保留静态封面。字体 Barlow 和 Instrument Serif 的 OFL 授权随站点发布。

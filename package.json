@@ -1,0 +1,31 @@
+{
+  "name": "cloudwhisper",
+  "version": "1.0.0",
+  "description": "东亚卫星云图与 ECMWF IFS、NOAA GFS 分层云量预报对比。",
+  "scripts": {
+    "build": "vite build && vite build --ssr ui/render.tsx --outDir .ui/server && node .ui/server/render.js && tailwindcss -i ui/index.css -o .ui/footer.css --minify",
+    "test": "python -m unittest"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/lzq1206/CloudWhisper.git"
+  },
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/lzq1206/CloudWhisper/issues"
+  },
+  "homepage": "https://github.com/lzq1206/CloudWhisper#readme",
+  "dependencies": {
+    "@fontsource/barlow": "^5.3.1",
+    "@fontsource/instrument-serif": "^5.3.1",
+    "autoprefixer": "^10.7.1",
+    "hls.js": "^1.7.5",
+    "lucide-react": "^1.91.0",
+    "postcss": "^8.5.35",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tailwindcss": "^3.4.19",
+    "vite": "^7.3.8"
+  },
+  "private": true
+}

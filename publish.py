@@ -92,6 +92,34 @@ def preview(level, rgb):
     return b64(stream.getvalue())
 
 
+def theme(html):
+    build = Path(".ui")
+    shutil.copytree(build / "client", DIST, dirs_exist_ok=True)
+    shutil.copytree("ui/media", DIST / "media", dirs_exist_ok=True)
+    icons = json.loads((build / "icons.json").read_text())
+    for name, svg in icons.items():
+        html = html.replace("{{" + name + "}}", svg)
+    html = html.replace("{{footer}}", (build / "footer.html").read_text())
+    css = (build / "footer.css").read_text()
+    css += (
+        "#cta{--poster:url(data:image/webp;base64,"
+        + packed(Path("ui/media/orbit.webp"))
+        + ")}"
+    )
+    fonts = Path("node_modules/@fontsource")
+    for slug, name, style, weight in [
+        ("barlow", "Barlow", "normal", 300),
+        ("barlow", "Barlow", "normal", 500),
+        ("barlow", "Barlow", "normal", 400),
+        ("barlow", "Barlow", "normal", 600),
+        ("instrument-serif", "Instrument Serif", "italic", 400),
+    ]:
+        path = fonts / slug / "files" / f"{slug}-latin-{weight}-{style}.woff2"
+        css += f"@font-face{{font-family:'{name}';font-weight:{weight};font-style:{style};font-display:swap;src:url(data:font/woff2;base64,{packed(path)}) format('woff2')}}"
+        shutil.copyfile(fonts / slug / "LICENSE", DIST / (slug + "-LICENSE.txt"))
+    return html.replace("<header", "<style>" + css + "</style><header", 1)
+
+
 def main():
     DATA.mkdir(parents=True, exist_ok=True)
     meta = json.loads((SITE / "data/index.json").read_text())
@@ -117,6 +145,7 @@ def main():
             used.add(f["S"] + ".mask")
             last = f
     base = (SITE / "index.html").read_text().split('<script src="loader.js"')[0]
+    base = theme(base)
     base = base.replace(
         '<link rel="stylesheet" href="style.css" />',
         "<style>" + (SITE / "style.css").read_text() + "</style>",

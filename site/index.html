@@ -2,34 +2,47 @@
 <html lang="zh-CN">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <meta name="theme-color" content="#07131f" />
+  <meta name="theme-color" content="#030609" />
   <link rel="icon" href="data:," />
   <title>CloudWhisper · 东亚云图</title>
   <link rel="stylesheet" href="style.css" />
-  <header>
-    <strong
-      ><svg
-        viewBox="0 0 44 36"
-        width="42"
+  <header id="top">
+    <div class="brand">
+      <svg
+        aria-hidden="true"
+        width="39"
+        height="39"
+        viewBox="0 0 40 40"
         fill="none"
         stroke="currentColor"
-        stroke-width="3"
-        stroke-linecap="round"
+        stroke-width="1.5"
       >
-        <path
-          d="M9 26a8 8 0 0 1 1-16A12 12 0 0 1 33 13a7 7 0 0 1 1 14H19M4 32h22M10 21h15"
-        /></svg
-      >CloudWhisper</strong
-    ><span class="sub">东亚云图</span><span id="status">正在读取观测…</span
-    ><button id="help">使用说明</button>
+        <circle cx="20" cy="20" r="13.5" />
+        <ellipse
+          cx="20"
+          cy="20"
+          rx="20.6"
+          ry="5.2"
+          transform="rotate(-34 20 20)"
+        />
+        <circle cx="33" cy="7" r="2.8" fill="white" stroke="none" /></svg
+      >CloudWhisper
+    </div>
+    <nav id="mode" class="liquid-glass-strong" aria-label="云图模式">
+      <button class="on">{{Satellite}}卫星实况</button
+      ><button>{{ChartNoAxesCombined}}预报检验</button
+      ><button>{{CalendarDays}}未来 7 天</button>
+    </nav>
+    <div class="right">
+      <span id="status">正在读取观测…</span
+      ><button id="help" aria-label="使用说明" title="使用说明">
+        {{CircleHelp}}
+      </button>
+    </div>
   </header>
   <main>
-    <nav id="mode">
-      <button class="on">卫星实况</button><button>预报检验</button
-      ><button>未来 7 天</button>
-    </nav>
     <div class="layout">
-      <section>
+      <section id="viewer" aria-label="云图与时间轴">
         <div class="map">
           <canvas
             id="map"
@@ -39,10 +52,18 @@
           ></canvas>
           <div id="stamp"></div>
           <div id="notice">正在加载…</div>
-          <div class="zoom">
+          <div class="zoom liquid-glass-strong">
             <button id="plus" aria-label="放大">＋</button
             ><button id="minus" aria-label="缩小">−</button
-            ><button id="home">复位</button>
+            ><button id="home" title="复位" aria-label="复位">{{Focus}}</button>
+            <button
+              id="expand"
+              title="展开云图"
+              aria-label="展开云图"
+              aria-pressed="false"
+            >
+              {{Expand}}{{Shrink}}
+            </button>
           </div>
           <div id="legend"></div>
         </div>
@@ -53,9 +74,13 @@
         <div class="time">
           <div class="row">
             <b id="date"></b><small>北京时间</small><span id="step"></span
-            ><button id="prev" aria-label="上一帧">‹</button
-            ><button id="play" aria-label="播放或暂停">▶</button
-            ><button id="next" aria-label="下一帧">›</button>
+            ><button id="prev" aria-label="上一帧">{{ChevronLeft}}</button
+            ><button
+              id="play"
+              aria-label="播放或暂停"
+              aria-pressed="false"
+            ></button
+            ><button id="next" aria-label="下一帧">{{ChevronRight}}</button>
           </div>
           <input
             id="slider"
@@ -68,27 +93,24 @@
         </div>
       </section>
       <aside>
-        <div class="panel">
+        <div class="panel" id="settings">
           <div id="photo">
-            <h3>卫星合成<button id="daylight" hidden>最近白天</button></h3>
+            <h3>
+              {{Satellite}}卫星合成<button id="daylight" hidden>
+                最近白天
+              </button>
+            </h3>
             <div class="group" id="color">
               <button class="on">红外分层</button><button>真彩色</button>
             </div>
           </div>
-          <div class="lines">
-            <label
-              ><input type="checkbox" id="provinceLines" checked />省界</label
-            ><label
-              ><input type="checkbox" id="cityLines" checked />地市界</label
-            >
-          </div>
-          <h3>云层显示</h3>
+          <h3>{{Layers}}云层显示</h3>
           <div id="layer" class="group">
             <button class="on">综合</button><button>低云</button
             ><button>中云</button><button>高云</button>
           </div>
           <div id="controls" hidden>
-            <h3>预报模式</h3>
+            <h3>{{SlidersHorizontal}}预报模式</h3>
             <div class="group" id="models">
               <button class="on">EC · IFS</button><button>GFS</button>
             </div>
@@ -104,6 +126,14 @@
             </div>
             <p id="run"></p>
           </div>
+          <div class="lines">
+            <span>行政边界</span>
+            <label
+              ><input type="checkbox" id="provinceLines" checked />省界</label
+            ><label
+              ><input type="checkbox" id="cityLines" checked />地市界</label
+            >
+          </div>
         </div>
         <div class="panel" id="region" hidden>
           <h3>
@@ -118,7 +148,9 @@
           <p id="areaNote"></p>
         </div>
         <div class="panel" id="stats">
-          <h3>东亚全图 <small>平均绝对误差 · 百分点</small></h3>
+          <h3>
+            {{ChartNoAxesCombined}}东亚全图 <small>平均绝对误差 · 百分点</small>
+          </h3>
           <div id="period" class="group">
             <button class="on">所选时次</button><button>过去 48 小时</button>
           </div>
@@ -127,12 +159,12 @@
           <p id="sample"></p>
         </div>
         <div class="panel" id="days" hidden>
-          <h3>选择日期</h3>
+          <h3>{{CalendarDays}}选择日期</h3>
           <div id="daylist"></div>
           <p>同一轮起报，3 或 6 小时间隔。越远的预报不确定性越大。</p>
         </div>
-        <div class="panel">
-          <h3 id="point">点选地图查看云量和区域误差</h3>
+        <div class="panel" id="location">
+          <h3>{{MapPin}}<span id="point">点选地图查看区域误差</span></h3>
           <div id="local"></div>
           <p id="tip">
             葵花 9 号 · B07 / B13 / B15<br />红外合成可昼夜观测，低层云可能被遮挡。
@@ -140,23 +172,27 @@
         </div>
       </aside>
     </div>
-    <footer>
-      <div id="access">
-        <a href="offline.html" download="CloudWhisper.html" id="download"
-          >下载完整离线版</a
-        >
-        <span id="accessNote">含本次全部时次，保存后可断网查看</span>
-      </div>
-      JMA Himawari-9 / NOAA NESDIS　·　<a
-        href="https://www.ecmwf.int/en/forecasts/datasets/open-data"
+  </main>
+  <footer id="cta">{{footer}}</footer>
+  <dialog id="credits">
+    <button aria-label="关闭数据来源" id="closeCredits">关闭</button>
+    <h2>数据来源</h2>
+    <p>卫星影像 · JMA Himawari-9 / NOAA NESDIS</p>
+    <p>
+      分层预报 ·
+      <a href="https://www.ecmwf.int/en/forecasts/datasets/open-data"
         >ECMWF Open Data</a
       >
-      (CC BY 4.0)　·　NOAA GFS　·　Natural Earth　·　<a
-        href="https://datav.aliyun.com/portal/school/atlas/area_selector"
+      (CC BY 4.0) 和 NOAA GFS
+    </p>
+    <p>
+      底图 · Natural Earth 和
+      <a href="https://datav.aliyun.com/portal/school/atlas/area_selector"
         >阿里云 DataV 行政区划</a
-      >　·　<a href="https://github.com/lzq1206/CloudWhisper">GitHub ↗</a>
-    </footer>
-  </main>
+      >
+    </p>
+    <p>页脚视频以葵花 9 号影像为纹理渲染，仅作装饰。</p>
+  </dialog>
   <dialog id="info">
     <button id="close">关闭</button>
     <h2>读图与检验方法</h2>

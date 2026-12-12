@@ -37,6 +37,7 @@ function showRegion() {
   btns.forEach((b, i) => {
     b.disabled = !choices[i];
     b.classList.toggle("on", i === scope);
+    b.setAttribute("aria-pressed", String(i === scope));
   });
   chosen = choices[scope];
   const row =
