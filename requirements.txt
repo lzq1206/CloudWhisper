@@ -1,0 +1,6 @@
+requests
+numpy
+pillow
+pyproj
+h5py
+eccodes
