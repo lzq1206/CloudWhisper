@@ -5,7 +5,7 @@ let areas = [],
   scope = 0,
   chosen,
   choices = [];
-const adminLines = [new Path2D(), new Path2D()];
+const adminLines = [[], []];
 const outlines = [$("cityLines"), $("provinceLines")];
 for (const toggle of outlines) toggle.onchange = draw;
 group("scope", (i) => {
@@ -133,20 +133,15 @@ function renderLines(ctx) {
   for (let i = 0; i < 2; i++) {
     if (!outlines[i].checked) continue;
     const w = i ? 1.35 : zoom < 1.8 ? 0.65 : 1;
-    stroke(adminLines[i], w + 1, i ? "#04111cc0" : "#04111c58");
-    stroke(adminLines[i], w, i ? "#e5fbffdc" : "#e1edfa80");
+    for (const path of adminLines[i]) {
+      stroke(path, w + 1, i ? "#04111cc0" : "#04111c58");
+      stroke(path, w, i ? "#e5fbffdc" : "#e1edfa80");
+    }
   }
 }
-Promise.all([
-  readJSON("areas.json"),
-  readJSON("data/regions.json"),
-  requestBytes("data/nearby.dat").then((b) =>
-    b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength),
-  ),
-])
-  .then(([list, scores, buf]) => {
-    nearby = new Uint16Array(buf);
-    if (nearby.length !== 9 * N) throw Error("Invalid neighbourhood data");
+let geometryReady = false;
+readJSON("areas.json")
+  .then((list) => {
     for (const { rings, id, name, province } of list) {
       const path = new Path2D();
       for (const ring of rings) {
@@ -155,14 +150,38 @@ Promise.all([
         path.closePath();
       }
       areas.push({ path, id, name, province });
-      adminLines[Number(province)].addPath(path);
+      adminLines[Number(province)].push(path);
     }
-    regionalScores = scores;
+    geometryReady = true;
     outlineCache = undefined;
     pickArea();
     draw();
   })
   .catch(() => {
-    $("areaTitle").textContent = "区域数据暂不可用";
+    $("areaTitle").textContent = "行政边界加载失败，请刷新页面";
     $("region").hidden = false;
   });
+
+async function loadRegionalScores() {
+  try {
+    const [scores, bytes] = await Promise.all([
+      readJSON("data/regions.json"),
+      requestBytes("data/nearby.dat"),
+    ]);
+    const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    nearby = new Uint16Array(buf);
+    if (nearby.length !== 9 * N) throw Error("Invalid neighbourhood data");
+    regionalScores = scores;
+    if (geometryReady) pickArea();
+    draw();
+  } catch (error) {
+    $("areaTitle").textContent = "区域评分加载失败，请刷新页面";
+    $("region").hidden = false;
+  }
+}
+
+if (window.files && !window.files["nearby.dat"]) {
+  document.addEventListener("regional-data-ready", loadRegionalScores, { once: true });
+} else {
+  loadRegionalScores();
+}

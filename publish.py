@@ -176,14 +176,7 @@ def main():
         + vendor
     )
     base += script("window.files={};")
-    critical = {"index.json", last["S"] + ".webp", last["S"] + ".mask"}
-    for f in [last, meta["future"][0]]:
-        critical.update(f[k] + ".bin" for k in ["EC", "GFS", "S"] if k in f)
-    base += assign([SITE / "land.png"] + [DATA / n for n in sorted(critical)])
-    base += script((SITE / "loader.js").read_text()) + script(
-        (SITE / "app.js").read_text()
-    )
-    # First paint precedes boundary and optional image payloads on a slow connection.
+    # Load the administrative outlines before the larger weather and score data.
     areas = json.loads((SITE / "areas.json").read_text())
     for area in areas:
         area.pop("cells", None)
@@ -191,9 +184,16 @@ def main():
         json.dumps(areas, ensure_ascii=False, separators=(",", ":")).encode(), mtime=0
     )
     base += script('window.files["areas.json"]="' + b64(geometry) + '";')
-    base += assign([DATA / "regions.json", DATA / "nearby.dat"]) + script(
-        (SITE / "regions.js").read_text()
+    critical = {"index.json", last["S"] + ".webp", last["S"] + ".mask"}
+    for f in [last, meta["future"][0]]:
+        critical.update(f[k] + ".bin" for k in ["EC", "GFS", "S"] if k in f)
+    base += assign([SITE / "land.png"] + [DATA / n for n in sorted(critical)])
+    base += script((SITE / "loader.js").read_text()) + script(
+        (SITE / "app.js").read_text()
     )
+    base += script((SITE / "regions.js").read_text())
+    base += assign([DATA / "regions.json", DATA / "nearby.dat"])
+    base += script('document.dispatchEvent(new Event("regional-data-ready"));')
     extras = {last["S"] + "-rgb.webp"}
     day = next((f for f in reversed(meta["past"]) if f.get("light") == "day"), None)
     if day:
