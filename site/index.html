@@ -1,55 +1,156 @@
 <!doctype html>
 <html lang="zh-CN">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#07131f">
-<title>CloudWhisper · 东亚云图</title>
-<link rel="stylesheet" href="style.css">
-<header><strong><svg viewBox="0 0 44 36" width="42" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M9 26a8 8 0 0 1 1-16A12 12 0 0 1 33 13a7 7 0 0 1 1 14H19M4 32h22M10 21h15"/></svg>CloudWhisper</strong><span class="sub">东亚云图</span><span id="status">正在读取观测…</span><button id="help">使用说明</button></header>
-<main>
-<nav id="mode"><button class="on">卫星实况</button><button>预报检验</button><button>未来 7 天</button></nav>
-<div class="layout">
-<section>
-<div class="map">
-<canvas id="map" width="1200" height="900" aria-label="东亚云图，可拖动缩放"></canvas>
-<div id="stamp"></div><div id="notice">正在加载…</div>
-<div class="zoom"><button id="plus" aria-label="放大">＋</button><button id="minus" aria-label="缩小">−</button><button id="home">复位</button></div>
-<div id="legend"></div>
-</div>
-<div class="time">
-<div class="row"><b id="date"></b><small>北京时间</small><span id="step"></span><button id="prev" aria-label="上一帧">‹</button><button id="play" aria-label="播放或暂停">▶</button><button id="next" aria-label="下一帧">›</button></div>
-<input id="slider" type="range" min="0" value="0" aria-label="有效时间"><div id="ticks"></div>
-</div>
-</section>
-<aside>
-<div class="panel">
-<h3>云层显示</h3>
-<div id="layer" class="group"><button class="on">综合</button><button>低云</button><button>中云</button><button>高云</button></div>
-<div id="controls" hidden>
-<h3>预报模式</h3><div class="group" id="models"><button class="on">EC · IFS</button><button>GFS</button></div>
-<div id="compare">
-<div class="group" id="view"><button class="on">叠加</button><button>仅预报</button><button>差值</button></div>
-<label id="mix">预报不透明度 <output id="pct">55%</output><input id="alpha" type="range" min="0" max="100" value="55"></label>
-</div><p id="run"></p></div>
-</div>
-<div class="panel" id="stats">
-<h3>模式表现 <small>平均绝对误差 · 百分点</small></h3>
-<div id="period" class="group"><button class="on">所选时次</button><button>过去 48 小时</button></div>
-<div id="result"></div>
-<div id="scores"></div>
-<p id="sample"></p>
-</div>
-<div class="panel" id="days" hidden><h3>选择日期</h3><div id="daylist"></div><p>同一轮起报，3 或 6 小时间隔。越远的预报不确定性越大。</p></div>
-<div class="panel"><h3 id="point">点选地图查看云量</h3><div id="local"></div><p id="tip">葵花 9 号 · B07 / B13 / B15<br>红外合成可昼夜观测，低层云可能被遮挡。</p></div>
-</aside>
-</div>
-<footer>JMA Himawari-9 / NOAA NESDIS　·　<a href="https://www.ecmwf.int/en/forecasts/datasets/open-data">ECMWF Open Data</a> (CC BY 4.0)　·　NOAA GFS　·　Natural Earth　·　<a href="https://github.com/lzq1206/CloudWhisper">GitHub ↗</a></footer>
-</main>
-<dialog id="info"><button id="close">关闭</button><h2>读图与检验方法</h2>
-<p>地图覆盖 90°–150°E、10°–55°N。拖动平移，滚轮或按钮缩放。时间均为北京时间，卫星帧按扫描开始的整点标记。计划每 3 小时更新，源站或发布延迟可能造成缺帧。</p>
-<p>葵花 9 号红外亮温、分裂窗与短波红外差异用于增强纹理，昼夜共用。颜色按 NOAA 云顶气压反演划分，低云 ≥680 hPa，中云 440–680 hPa，高云 &lt;440 hPa。缺测与反演失败不计入评分。夜间低云、积雪和高海拔地区可能误判。</p>
-<p>在 0.25° 格点内按 5×5 子样本估计各层可见云量。上层遮挡的样本从下层分母中剔除，可见比例不足 60% 的格点不检验。模式分层定义与卫星云顶分层有差异，结果仅衡量可见云量的一致程度。</p>
-<p>历史使用有效时间前 12–21 小时同一轮 00/12 UTC 起报的 IFS 和 GFS。逐层对格点绝对误差按纬度余弦加权平均。综合分为三层等权平均，48 小时只平均双方均有数据的时次。数值越小越接近卫星。差值为预报减观测，综合差值取可比较层的有符号平均，正负可能抵消。</p>
-<p>预报综合图按各层云量混色，颜色越实表示云量越多。叠加时拖动不透明度可在两图之间对照。点击地图查看最近格点的分层百分比。数据经 CloudWhisper 裁剪、重采样与合成。<a href="https://creativecommons.org/licenses/by/4.0/">ECMWF 授权说明</a></p></dialog>
-<script src="app.js"></script>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <meta name="theme-color" content="#07131f" />
+  <title>CloudWhisper · 东亚云图</title>
+  <link rel="stylesheet" href="style.css" />
+  <header>
+    <strong
+      ><svg
+        viewBox="0 0 44 36"
+        width="42"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="3"
+        stroke-linecap="round"
+      >
+        <path
+          d="M9 26a8 8 0 0 1 1-16A12 12 0 0 1 33 13a7 7 0 0 1 1 14H19M4 32h22M10 21h15"
+        /></svg
+      >CloudWhisper</strong
+    ><span class="sub">东亚云图</span><span id="status">正在读取观测…</span
+    ><button id="help">使用说明</button>
+  </header>
+  <main>
+    <nav id="mode">
+      <button class="on">卫星实况</button><button>预报检验</button
+      ><button>未来 7 天</button>
+    </nav>
+    <div class="layout">
+      <section>
+        <div class="map">
+          <canvas
+            id="map"
+            width="1200"
+            height="900"
+            aria-label="东亚云图，可拖动缩放"
+          ></canvas>
+          <div id="stamp"></div>
+          <div id="notice">正在加载…</div>
+          <div class="zoom">
+            <button id="plus" aria-label="放大">＋</button
+            ><button id="minus" aria-label="缩小">−</button
+            ><button id="home">复位</button>
+          </div>
+          <div id="legend"></div>
+        </div>
+        <div class="time">
+          <div class="row">
+            <b id="date"></b><small>北京时间</small><span id="step"></span
+            ><button id="prev" aria-label="上一帧">‹</button
+            ><button id="play" aria-label="播放或暂停">▶</button
+            ><button id="next" aria-label="下一帧">›</button>
+          </div>
+          <input
+            id="slider"
+            type="range"
+            min="0"
+            value="0"
+            aria-label="有效时间"
+          />
+          <div id="ticks"></div>
+        </div>
+      </section>
+      <aside>
+        <div class="panel">
+          <h3>云层显示</h3>
+          <div id="layer" class="group">
+            <button class="on">综合</button><button>低云</button
+            ><button>中云</button><button>高云</button>
+          </div>
+          <div id="controls" hidden>
+            <h3>预报模式</h3>
+            <div class="group" id="models">
+              <button class="on">EC · IFS</button><button>GFS</button>
+            </div>
+            <div id="compare">
+              <div class="group" id="view">
+                <button class="on">叠加</button><button>仅预报</button
+                ><button>差值</button>
+              </div>
+              <label id="mix"
+                >预报不透明度 <output id="pct">55%</output
+                ><input id="alpha" type="range" min="0" max="100" value="55"
+              /></label>
+            </div>
+            <p id="run"></p>
+          </div>
+        </div>
+        <div class="panel" id="stats">
+          <h3>模式表现 <small>平均绝对误差 · 百分点</small></h3>
+          <div id="period" class="group">
+            <button class="on">所选时次</button><button>过去 48 小时</button>
+          </div>
+          <div id="result"></div>
+          <div id="scores"></div>
+          <p id="sample"></p>
+        </div>
+        <div class="panel" id="days" hidden>
+          <h3>选择日期</h3>
+          <div id="daylist"></div>
+          <p>同一轮起报，3 或 6 小时间隔。越远的预报不确定性越大。</p>
+        </div>
+        <div class="panel">
+          <h3 id="point">点选地图查看云量</h3>
+          <div id="local"></div>
+          <p id="tip">
+            葵花 9 号 · B07 / B13 / B15<br />红外合成可昼夜观测，低层云可能被遮挡。
+          </p>
+        </div>
+      </aside>
+    </div>
+    <footer>
+      JMA Himawari-9 / NOAA NESDIS　·　<a
+        href="https://www.ecmwf.int/en/forecasts/datasets/open-data"
+        >ECMWF Open Data</a
+      >
+      (CC BY 4.0)　·　NOAA GFS　·　Natural Earth　·　<a
+        href="https://github.com/lzq1206/CloudWhisper"
+        >GitHub ↗</a
+      >
+    </footer>
+  </main>
+  <dialog id="info">
+    <button id="close">关闭</button>
+    <h2>读图与检验方法</h2>
+    <p>
+      地图覆盖
+      90°–150°E、10°–55°N。拖动平移，滚轮或按钮缩放。时间均为北京时间，卫星帧按扫描开始的整点标记。计划每
+      3 小时更新，源站或发布延迟可能造成缺帧。
+    </p>
+    <p>
+      葵花 9 号红外亮温、分裂窗与短波红外差异用于增强纹理，昼夜共用。颜色按 NOAA
+      云顶气压反演划分，低云 ≥680 hPa，中云 440–680 hPa，高云 &lt;440
+      hPa。缺测与反演失败不计入评分。夜间低云、积雪和高海拔地区可能误判。
+    </p>
+    <p>
+      在 0.25° 格点内按 5×5
+      子样本估计各层可见云量。上层遮挡的样本从下层分母中剔除，可见比例不足 60%
+      的格点不检验。模式分层定义与卫星云顶分层有差异，结果仅衡量可见云量的一致程度。
+    </p>
+    <p>
+      历史使用有效时间前 12–21 小时同一轮 00/12 UTC 起报的 IFS 和
+      GFS。逐层对格点绝对误差按纬度余弦加权平均。综合分为三层等权平均，48
+      小时只平均双方均有数据的时次。数值越小越接近卫星。差值为预报减观测，综合差值取可比较层的有符号平均，正负可能抵消。
+    </p>
+    <p>
+      预报综合图按各层云量混色，颜色越实表示云量越多。叠加时拖动不透明度可在两图之间对照。点击地图查看最近格点的分层百分比。数据经
+      CloudWhisper 裁剪、重采样与合成。<a
+        href="https://creativecommons.org/licenses/by/4.0/"
+        >ECMWF 授权说明</a
+      >
+    </p>
+  </dialog>
+  <script src="app.js"></script>
 </html>
