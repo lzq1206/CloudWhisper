@@ -152,6 +152,7 @@ Promise.all([
       adminLines[Number(province)].addPath(path);
     }
     regionalScores = scores;
+    outlineCache = undefined;
     pickArea();
     draw();
   })
