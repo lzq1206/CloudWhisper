@@ -31,7 +31,7 @@ jobs:
           path: cache
           key: weather-v1-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: weather-v1-
-      - run: python weather.py
+      - run: python build.py
       - uses: actions/cache/save@v4
         if: always() && hashFiles('cache/*.npz') != ''
         with:
