@@ -185,8 +185,17 @@ def main():
     )
     base += script('window.files["areas.json"]="' + b64(geometry) + '";')
     critical = {"index.json", last["S"] + ".webp", last["S"] + ".mask"}
-    for f in [last, meta["future"][0]]:
+    paired = next(
+        f for f in reversed(meta["past"]) if all(k in f for k in ("S", "EC", "GFS"))
+    )
+    critical.update(paired["S"] + ext for ext in [".mask", ".webp"])
+    for f in [last, paired, meta["future"][0]]:
         critical.update(f[k] + ".bin" for k in ["EC", "GFS", "S"] if k in f)
+    # A single background download lets an open tab switch versions atomically.
+    refresh = critical | {"regions.json", "nearby.dat", last["S"] + "-rgb.webp"}
+    (DATA / "refresh.json").write_text(
+        json.dumps({n: packed(DATA / n) for n in sorted(refresh)})
+    )
     base += assign([SITE / "land.png"] + [DATA / n for n in sorted(critical)])
     base += script((SITE / "loader.js").read_text()) + script(
         (SITE / "app.js").read_text()

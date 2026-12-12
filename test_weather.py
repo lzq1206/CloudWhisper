@@ -5,6 +5,17 @@ from fetch import timeline, H
 
 
 class WeatherTests(unittest.TestCase):
+    def test_live_window(self):
+        from fetch import recent_scans
+
+        for minute in (2, 19, 39, 59):
+            now = datetime(2026, 1, 1, 0, minute, tzinfo=timezone.utc)
+            past, _ = timeline(now)
+            slots = list(recent_scans(now, past[0]["time"]))
+            self.assertTrue(all(past[0]["time"] < t <= now - H / 6 for t in slots))
+            self.assertTrue(all(a - b == H / 6 for a, b in zip(slots, slots[1:])))
+            self.assertEqual(slots[-1] - past[0]["time"], H / 6)
+
     def test_cycles(self):
         for hour in range(24):
             now = datetime(2026, 1, 1, hour, 42, tzinfo=timezone.utc)

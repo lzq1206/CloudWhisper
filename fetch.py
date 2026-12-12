@@ -4,6 +4,7 @@ from weather import (
     H,
     model,
     satellite,
+    cloud_files,
     daylight,
     illumination,
     cached,
@@ -34,6 +35,14 @@ def timeline(now):
     return past, future
 
 
+def recent_scans(now, end):
+    # Look back over the available 10-minute slots, never duplicate a paired frame.
+    t = now.replace(minute=now.minute // 10 * 10, second=0, microsecond=0) - H / 6
+    while t > end:
+        yield t
+        t -= H / 6
+
+
 def fetch(now):
     past, future = timeline(now)
     active = set()
@@ -41,7 +50,11 @@ def fetch(now):
     def obtain(item, name):
         t, r, l = item["time"], item["run"], item["lead"]
         sat = name == "S"
-        key = f"S{t:%Y%m%d%H}" if sat else f"{name}{r:%Y%m%d%H}-{l}"
+        key = (
+            (f"S{t:%Y%m%d%H}" if t.minute == 0 else f"S{t:%Y%m%d%H%M}")
+            if sat
+            else f"{name}{r:%Y%m%d%H}-{l}"
+        )
         active.add(key + ".npz")
         try:
             if sat:
@@ -58,7 +71,26 @@ def fetch(now):
         except Exception:
             traceback.print_exc()
 
+    def latest_scan():
+        for t in recent_scans(now, past[0]["time"]):
+            try:
+                keys = cloud_files(t)
+                if not all(
+                    any("/AHI-" + label + "_" in k for k in keys)
+                    for label in ("CMSK", "CHGT")
+                ):
+                    continue
+                item = frame(t, t)
+                obtain(item, "S")
+                if "S" in item:
+                    print("Latest observation", t, flush=True)
+                    return item
+            except Exception:
+                traceback.print_exc()
+        return None
+
     with ThreadPoolExecutor(2) as sats, ThreadPoolExecutor(5) as models:
+        live = sats.submit(latest_scan)
         tasks = [sats.submit(obtain, f, "S") for f in past]
         tasks.extend(
             models.submit(obtain, f, k) for f in past + future for k in ["EC", "GFS"]
@@ -68,7 +100,7 @@ def fetch(now):
     for path in CACHE.glob("*.npz"):
         if path.name not in active:
             path.unlink()
-    return past[::-1], future
+    return past[::-1], future, live.result()
 
 
 if __name__ == "__main__":

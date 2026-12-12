@@ -69,9 +69,15 @@ def product(f, pairs=None):
 
 def main():
     now = datetime.now(timezone.utc)
-    past, future = fetch(now)
+    past, future, live = fetch(now)
     pairs = []
     history = [product(f, pairs) for f in past]
+    if live:
+        extra = product(live)
+        extra.pop("run")
+        extra.pop("lead")
+        extra["live"] = True
+        history.append(extra)
     forecast = [product(f) for f in future]
     paired = [f for f in history if "ECScore" in f and "GFSScore" in f]
     print(

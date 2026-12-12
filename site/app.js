@@ -44,7 +44,9 @@ let data,
   dy = 0,
   drag,
   tiles = [];
-const series = () => (mode === 2 ? data.future : data.past),
+const pairedHistory = () => data.past.filter((f) => !f.live);
+const series = () =>
+    mode === 2 ? data.future : mode === 1 ? pairedHistory() : data.past,
   frame = () => series()[index],
   fmt = (t) =>
     new Date(Date.parse(t) + 28800000)
@@ -71,7 +73,7 @@ function group(id, change) {
 }
 $("daylight").onclick = () => {
   stop();
-  const i = lastMatch(data.past, (f) => f.light === "day");
+  const i = lastMatch(series(), (f) => f.light === "day");
   if (i >= 0) go(i);
 };
 group("color", (i) => {
@@ -80,8 +82,12 @@ group("color", (i) => {
 });
 group("mode", (i) => {
   stop();
-  if ((mode === 2) !== (i === 2)) index = i === 2 ? 0 : latest();
+  const at = frame().time,
+    wasLatest = index === latest(),
+    old = mode;
   mode = i;
+  index = series().findIndex((f) => f.time === at);
+  if (index < 0 || (old !== i && wasLatest)) index = i === 2 ? 0 : latest();
   update();
 });
 group("layer", (i) => {
@@ -127,16 +133,27 @@ function table(rows) {
 }
 function stats() {
   if (mode === 2) return;
-  const valid = (period ? data.past : [frame()]).filter((f) =>
+  const comparison = frame().live
+    ? lastMatch(data.past, (f) => f.ECScore && f.GFSScore)
+    : index;
+  const selected = data.past[comparison];
+  const valid = (period ? pairedHistory() : [selected]).filter((f) =>
     models.every(
       (k) => f[k + "Score"] && f[k + "Score"].every(Number.isFinite),
     ),
   );
   $("sample").textContent =
     (period
-      ? "48 小时内 " + valid.length + " / " + data.past.length + " 个配对时次"
-      : fmt(frame().run) + " 起报 · +" + frame().lead + " h") +
-    "。误差越小越接近卫星，遮挡区域不参与对应层检验。";
+      ? "48 小时内 " +
+        valid.length +
+        " / " +
+        pairedHistory().length +
+        " 个配对时次"
+      : (frame().live ? "最近可检验时次 " + fmt(selected.time) + " · " : "") +
+        fmt(selected.run) +
+        " 起报 · +" +
+        selected.lead +
+        " h") + "。误差越小越接近卫星，遮挡区域不参与对应层检验。";
   if (!valid.length) {
     $("result").textContent = "缺少配对数据";
     $("scores").innerHTML = "";
@@ -352,15 +369,14 @@ async function update() {
     diff = mode === 1 && view === 2,
     overlay = mode === 1 && view === 0;
   const photo = trueColor && (!mode || overlay) && f.light;
-  $("daylight").hidden =
-    !trueColor || !data.past.some((t) => t.light === "day");
+  $("daylight").hidden = !trueColor || !series().some((t) => t.light === "day");
   $("photo").hidden = !!mode && !overlay;
   $("controls").hidden = !mode;
   $("stats").hidden = future;
   $("days").hidden = !future;
   $("compare").hidden = future;
   $("mix").hidden = !overlay;
-  $("run").textContent = fmt(f.run) + " 起报 · +" + f.lead + " h";
+  $("run").textContent = f.live ? "" : fmt(f.run) + " 起报 · +" + f.lead + " h";
   $("date").textContent = fmt(f.time);
   $("step").textContent = index + 1 + " / " + series().length;
   $("slider").max = series().length - 1;
@@ -433,6 +449,12 @@ async function update() {
       $("daylist").append(b);
     });
   }
+  $("period").children[0].textContent = f.live
+    ? "最近配对 " +
+      fmt(
+        data.past[lastMatch(data.past, (t) => t.ECScore && t.GFSScore)].time,
+      ).slice(6)
+    : "所选时次";
   stats();
   if ($("preview") && (mode || index !== latest() || trueColor || layer))
     $("preview").hidden = true;
@@ -599,23 +621,22 @@ window.onresize = draw;
 function latest() {
   return Math.max(
     0,
-    lastMatch(data.past, (f) => f.S),
+    lastMatch(series(), (f) => f.S),
   );
 }
 readJSON("data/index.json")
   .then((d) => {
     data = d;
     index = latest();
-    const last = frame().time;
-    $("status").classList.toggle(
-      "delayed",
-      Date.now() - Date.parse(last) > 21600000,
-    );
-    $("status").textContent =
-      (window.offlineCopy ? "离线观测 " : "最新观测 ") +
-      fmt(last) +
-      " 北京时间" +
-      (Date.now() - Date.parse(last) > 21600000 ? " · 更新延迟" : "");
+    statusTime();
+    if (!window.offlineCopy) {
+      setTimeout(checkWeather, 30000);
+      setInterval(checkWeather, 300000);
+      document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) checkWeather();
+      });
+      window.addEventListener("online", checkWeather);
+    }
     update();
   })
   .catch(() => {
@@ -666,4 +687,84 @@ if (
     { threshold: 0.15 },
   );
   observer.observe($("cta"));
+}
+
+let checking = false;
+function statusTime() {
+  const last = data.past[lastMatch(data.past, (f) => f.S)].time;
+  const delayed =
+    !window.offlineCopy && Date.now() - Date.parse(last) > 90 * 60000;
+  $("status").classList.toggle("delayed", delayed);
+  $("status").textContent =
+    (window.offlineCopy ? "离线观测 " : "最新观测 ") +
+    fmt(last) +
+    " 北京时间" +
+    (delayed ? " · 更新延迟" : "");
+  $("status").title =
+    "后台检查 " +
+    fmt(data.updated) +
+    " · 预报起报 " +
+    fmt(data.future[0].run) +
+    " 北京时间";
+}
+async function freshJSON(path) {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 45000);
+  try {
+    const res = await fetch("data/" + path + "?t=" + Date.now(), {
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    if (!res.ok) throw Error(res.status);
+    return await res.json();
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+async function checkWeather() {
+  if (
+    !data ||
+    window.offlineCopy ||
+    checking ||
+    document.hidden ||
+    !window.snapshotComplete
+  )
+    return;
+  checking = true;
+  statusTime();
+  try {
+    const info = await freshJSON("index.json");
+    if (Date.parse(info.updated) <= Date.parse(data.updated)) return;
+    const files = await freshJSON("refresh.json");
+    const unpack = (name) => fflate.gunzipSync(bytes64(files[name]));
+    const json = (name) => JSON.parse(new TextDecoder().decode(unpack(name)));
+    const next = json("index.json");
+    if (Date.parse(next.updated) <= Date.parse(data.updated)) return;
+    const scores = json("regions.json"),
+      bytes = unpack("nearby.dat");
+    if (bytes.length !== 18 * N) throw Error("grid size");
+    const at = frame().time,
+      follow = mode !== 2 && index === latest();
+    const previousScope = scope;
+    Object.assign(embedded, files);
+    cache.clear();
+    regionalScores = scores;
+    nearby = new Uint16Array(bytes.slice().buffer);
+    data = next;
+    index = series().findIndex((f) => f.time === at);
+    if (follow || index < 0) index = mode === 2 ? 0 : latest();
+    if (point && geometryReady) {
+      pickArea();
+      if (choices[previousScope]) {
+        scope = previousScope;
+        showRegion();
+      }
+    }
+    statusTime();
+    await update();
+  } catch (error) {
+    $("status").title = "暂时无法同步，已保留上次数据，5 分钟后重试";
+  } finally {
+    checking = false;
+  }
 }

@@ -145,7 +145,7 @@ def infrared(args):
     return b, mask, c0 + c1 * temp + c2 * temp**2
 
 
-def satellite(t):
+def cloud_files(t):
     prefix = f"AHI-L2-FLDK-Clouds/{t:%Y/%m/%d/%H%M}/"
     keys = [
         v.text
@@ -153,6 +153,11 @@ def satellite(t):
             download(AHI + "?list-type=2&prefix=" + prefix)
         ).findall(".//{*}Key")
     ]
+    return keys
+
+
+def satellite(t):
+    keys = cloud_files(t)
     window = np.s_[row.min() : row.max() + 1, col.min() : col.max() + 1]
 
     def read(prod, *variables):
