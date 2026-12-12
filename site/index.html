@@ -64,6 +64,19 @@
       </section>
       <aside>
         <div class="panel">
+          <div id="photo">
+            <h3>卫星合成<button id="daylight" hidden>最近白天</button></h3>
+            <div class="group" id="color">
+              <button class="on">红外分层</button><button>真彩色</button>
+            </div>
+          </div>
+          <div class="lines">
+            <label
+              ><input type="checkbox" id="provinceLines" checked />省界</label
+            ><label
+              ><input type="checkbox" id="cityLines" checked />地市界</label
+            >
+          </div>
           <h3>云层显示</h3>
           <div id="layer" class="group">
             <button class="on">综合</button><button>低云</button
@@ -87,8 +100,20 @@
             <p id="run"></p>
           </div>
         </div>
+        <div class="panel" id="region" hidden>
+          <h3>
+            <span id="areaTitle">正在读取区域数据…</span
+            ><button id="clearArea" aria-label="取消区域选择">×</button>
+          </h3>
+          <div id="scope" class="group">
+            <button>地市</button><button>全省</button><button>附近</button>
+          </div>
+          <div id="areaResult" aria-live="polite"></div>
+          <div id="areaScores"></div>
+          <p id="areaNote"></p>
+        </div>
         <div class="panel" id="stats">
-          <h3>模式表现 <small>平均绝对误差 · 百分点</small></h3>
+          <h3>东亚全图 <small>平均绝对误差 · 百分点</small></h3>
           <div id="period" class="group">
             <button class="on">所选时次</button><button>过去 48 小时</button>
           </div>
@@ -102,7 +127,7 @@
           <p>同一轮起报，3 或 6 小时间隔。越远的预报不确定性越大。</p>
         </div>
         <div class="panel">
-          <h3 id="point">点选地图查看云量</h3>
+          <h3 id="point">点选地图查看云量和区域误差</h3>
           <div id="local"></div>
           <p id="tip">
             葵花 9 号 · B07 / B13 / B15<br />红外合成可昼夜观测，低层云可能被遮挡。
@@ -116,14 +141,28 @@
         >ECMWF Open Data</a
       >
       (CC BY 4.0)　·　NOAA GFS　·　Natural Earth　·　<a
-        href="https://github.com/lzq1206/CloudWhisper"
-        >GitHub ↗</a
-      >
+        href="https://datav.aliyun.com/portal/school/atlas/area_selector"
+        >阿里云 DataV 行政区划</a
+      >　·　<a href="https://github.com/lzq1206/CloudWhisper">GitHub ↗</a>
     </footer>
   </main>
   <dialog id="info">
     <button id="close">关闭</button>
     <h2>读图与检验方法</h2>
+    <p>
+      真彩色使用葵花 9 号 B03、B02、B01
+      可见光反射率作为红、绿、蓝通道，经日照校正和亮度调整。晨昏按太阳高度渐变，夜间用红外灰度显示。选择单层时只保留相应云顶。
+    </p>
+    <p>
+      点击地图，黄色轮廓标明检验区域。可切换地市、省级行政区或以最近格点为中心的
+      5×5
+      格点。直辖市使用省级范围。边界为简化示意，按格点中心取样，跨出地图的区域只计算图内部分。无可用行政区时使用附近格点。
+    </p>
+    <p>
+      区域检验固定使用最新 48
+      小时，先逐时逐层统计同一批格点的面积加权绝对误差，再平均各层有效时次。综合比较等权平均三层，每个参与层至少需要
+      3 个配对时次。表中时次为各层有效样本时间数。点位云量则跟随时间轴。
+    </p>
     <p>
       地图覆盖
       90°–150°E、10°–55°N。拖动平移，滚轮或按钮缩放。时间均为北京时间，卫星帧按扫描开始的整点标记。计划每
@@ -152,5 +191,6 @@
       >
     </p>
   </dialog>
-  <script src="app.js"></script>
+  <script src="app.js" defer></script>
+  <script src="regions.js" defer></script>
 </html>

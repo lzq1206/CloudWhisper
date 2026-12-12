@@ -387,3 +387,52 @@ dialog::backdrop {
 #status.delayed:before {
   background: #ffb47e;
 }
+.lines,
+.lines label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.lines {
+  gap: 22px;
+  color: #bfdaea;
+}
+.lines input {
+  margin: 0;
+  width: 16px;
+  height: 16px;
+}
+#areaResult {
+  color: var(--a);
+  font-weight: 600;
+  margin-top: 14px;
+}
+#clearArea {
+  margin-left: auto;
+  padding: 2px 8px;
+}
+#region {
+  border-color: #8b7644;
+}
+#areaTitle {
+  color: #ffdb6e;
+}
+button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+@media (max-width: 930px) {
+  aside {
+    display: flex;
+    flex-direction: column;
+  }
+  #region {
+    order: -1;
+  }
+}
+#daylight {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--a);
+  padding: 4px 9px;
+}

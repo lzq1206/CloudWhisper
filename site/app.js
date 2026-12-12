@@ -27,6 +27,7 @@ const cities = [
   ["乌兰巴托", 106.9, 47.9],
   ["拉萨", 91.1, 29.7],
 ];
+let trueColor = false;
 let data,
   mode = 0,
   layer = 0,
@@ -65,6 +66,15 @@ function group(id, change) {
       }),
   );
 }
+$("daylight").onclick = () => {
+  stop();
+  const i = data.past.findLastIndex((f) => f.light === "day");
+  if (i >= 0) go(i);
+};
+group("color", (i) => {
+  trueColor = !!i;
+  update();
+});
 group("mode", (i) => {
   stop();
   if ((mode === 2) !== (i === 2)) index = i === 2 ? 0 : latest();
@@ -73,6 +83,7 @@ group("mode", (i) => {
 });
 group("layer", (i) => {
   layer = i;
+  showRegion();
   update();
 });
 group("models", (i) => {
@@ -249,6 +260,7 @@ function draw() {
     ctx.globalAlpha = mix ? +$("alpha").value / 100 : 1;
     ctx.drawImage(tile, -2.5, -2.5, 1205, 905);
   }
+  if (typeof borders === "function") borders();
   ctx.restore();
   ctx.font = "500 " + clamp(scale * 12, 15, 32) + "px sans-serif";
   ctx.fillStyle = "white";
@@ -267,7 +279,7 @@ function draw() {
   }
   if (point) {
     ctx.beginPath();
-    ctx.arc(point[0] * zoom + dx, point[1] * zoom + dy, 9 * scale, 0, 7);
+    ctx.arc(point[0] * zoom + dx, point[1] * zoom + dy, 5 * scale, 0, 7);
     ctx.stroke();
     ctx.strokeStyle = "white";
     ctx.lineWidth = 2;
@@ -295,6 +307,10 @@ async function update() {
     future = mode === 2,
     diff = mode === 1 && view === 2,
     overlay = mode === 1 && view === 0;
+  const photo = trueColor && (!mode || overlay) && f.light;
+  $("daylight").hidden =
+    !trueColor || !data.past.some((t) => t.light === "day");
+  $("photo").hidden = !!mode && !overlay;
   $("controls").hidden = !mode;
   $("stats").hidden = future;
   $("days").hidden = !future;
@@ -339,6 +355,22 @@ async function update() {
     : future
       ? "预报云量越多，颜色越实。"
       : "葵花 9 号 · B07 / B13 / B15<br>红外合成可昼夜观测，低层云可能被遮挡。";
+  if (photo) {
+    const label = {
+      night: "夜间红外",
+      day: "可见光真彩色",
+      mixed: "真彩色 + 夜间红外",
+      fallback: "可见光暂缺 · 红外",
+    }[photo];
+    $("stamp").textContent =
+      (overlay ? key() + " + " : "") + label + "　" + fmt(f.time);
+    if (!overlay)
+      $("legend").textContent = layer
+        ? names[layer - 1] + " · 云顶筛选"
+        : "综合 · 昼夜合成";
+    $("tip").textContent =
+      "白天用 B03 / B02 / B01 合成真彩色，夜间显示红外灰度。";
+  }
   if (future) {
     $("daylist").innerHTML = "";
     let last = "";
@@ -365,12 +397,12 @@ async function update() {
     if (((need || diff) && !f.S) || (mode && !f[key()])) throw Error("missing");
     const [arrays, rgb, mask] = await Promise.all([
       Promise.all(list.map((k) => asset(f[k] + ".bin"))),
-      need && asset(f.S + ".webp"),
-      need && asset(f.S + ".png"),
+      need && asset(f.S + (photo ? "-rgb.webp" : ".webp")),
+      need && (!photo || layer) && asset(f.S + ".png"),
     ]);
     if (seq !== token) return;
     fields = Object.fromEntries(list.map((k, i) => [k, arrays[i]]));
-    if (need) tiles.push([sat(rgb, mask), false]);
+    if (need) tiles.push([mask ? sat(rgb, mask) : rgb, false]);
     if (mode)
       tiles.push([forecast(fields[key()], diff ? fields.S : null), overlay]);
     $("notice").textContent = "";
@@ -448,6 +480,7 @@ canvas.onpointerup = (e) => {
   const [x, y] = pos(e);
   if (drag && Math.hypot(x - drag[0], y - drag[1]) < 10) {
     point = [(x - dx) / zoom, (y - dy) / zoom];
+    pickArea();
     local();
     draw();
   }

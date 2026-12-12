@@ -1,3 +1,5 @@
+from regional import regional
+from weather import natural, illumination
 from weather import CACHE, OUT, Image, np, weights, json, datetime, timezone
 from fetch import fetch
 
@@ -34,13 +36,19 @@ def load(key):
         return list(z.values())
 
 
-def product(f):
+def product(f, pairs=None):
     out = dict(time=f["time"].isoformat(), run=f["run"].isoformat(), lead=f["lead"])
     if "S" in f:
         key = f["S"]
         level, rgb = load(key)
         Image.fromarray(rgb).save(OUT / (key + ".webp"), quality=92)
         Image.fromarray(level).save(OUT / (key + ".png"))
+        day = load(f["V"]) if "V" in f else None
+        photo, light = natural(f["time"], level, rgb, day)
+        Image.fromarray(photo).save(OUT / (key + "-rgb.webp"), quality=91)
+        out["light"] = (
+            light if day or illumination(f["time"]).max() <= 0.025 else "fallback"
+        )
         obs = observations(level)
         np.nan_to_num(np.rint(obs), nan=255).astype("uint8").tofile(
             OUT / (key + ".bin")
@@ -54,13 +62,16 @@ def product(f):
             out[k] = key
             if "S" in f:
                 out[k + "Score"] = score(obs, data)
+    if pairs is not None and all(k in f for k in ("S", "EC", "GFS")):
+        pairs.append((obs, load(f["EC"])[0], load(f["GFS"])[0]))
     return out
 
 
 def main():
     now = datetime.now(timezone.utc)
     past, future = fetch(now)
-    history = [product(f) for f in past]
+    pairs = []
+    history = [product(f, pairs) for f in past]
     forecast = [product(f) for f in future]
     paired = [f for f in history if "ECScore" in f and "GFSScore" in f]
     print(
@@ -71,6 +82,7 @@ def main():
     )
     if not paired or not any("EC" in f and "GFS" in f for f in forecast):
         raise RuntimeError("Insufficient data, keeping previous deployment")
+    regional(pairs)
     valid = [
         f for f in paired if all(None not in f[k + "Score"] for k in ("EC", "GFS"))
     ]

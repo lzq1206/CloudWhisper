@@ -33,6 +33,24 @@ class WeatherTests(unittest.TestCase):
         self.assertAlmostEqual(a[1, 0, 2], 40)
         self.assertEqual(score(a, a), [0] * 3)
 
+    def test_day_night(self):
+        from weather import illumination
+
+        self.assertGreater(illumination(datetime(2026, 12, 12, 3)).min(), 0.025)
+        self.assertLess(illumination(datetime(2026, 12, 12, 15)).max(), 0)
+
+    def test_area(self):
+        from regional import aggregate, boxsum
+
+        a = np.ones((3, 181, 241))
+        self.assertEqual(boxsum(a)[0, 0, 0], 9)
+        self.assertEqual(boxsum(a)[0, 40, 30], 25)
+        a[0, 0, 0] = np.nan
+        e = aggregate(a, np.full_like(a, 8), np.full_like(a, 21), [0, 1, 2], [0, 1])
+        self.assertTrue(np.isnan(e[0, 0, 0]))
+        np.testing.assert_allclose(e[:, 0, 1], [7, 20])
+        np.testing.assert_allclose(e[:, 0, 2], [7, 20])
+
     def test_mae(self):
         obs = np.zeros((3, 181, 241))
         obs[:, 0, :] = np.nan

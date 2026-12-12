@@ -4,6 +4,8 @@ from weather import (
     H,
     model,
     satellite,
+    daylight,
+    illumination,
     cached,
     CACHE,
     ThreadPoolExecutor,
@@ -44,6 +46,12 @@ def fetch(now):
         try:
             if sat:
                 cached(key, satellite, t)
+                item[name] = key
+                if illumination(t).max() > 0.025:
+                    vkey = "V" + key[1:]
+                    active.add(vkey + ".npz")
+                    cached(vkey, daylight, t)
+                    item["V"] = vkey
             else:
                 cached(key, model, name, r, l)
             item[name] = key

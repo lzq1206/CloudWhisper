@@ -199,3 +199,87 @@ def cached(key, func, *args):
         np.savez_compressed(path, *(values if isinstance(values, tuple) else [values]))
     with np.load(path) as f:
         return list(f.values())
+
+
+def illumination(t):
+    # NOAA fractional-year approximation, near the scan midpoint.
+    hour = t.hour + t.minute / 60 + 5 / 60
+    a = 2 * np.pi / 365 * (t.timetuple().tm_yday - 1 + (hour - 12) / 24)
+    e = 229.18 * (
+        0.000075
+        + 0.001868 * np.cos(a)
+        - 0.032077 * np.sin(a)
+        - 0.014615 * np.cos(2 * a)
+        - 0.040849 * np.sin(2 * a)
+    )
+    dec = (
+        0.006918
+        - 0.399912 * np.cos(a)
+        + 0.070257 * np.sin(a)
+        - 0.006758 * np.cos(2 * a)
+        + 0.000907 * np.sin(2 * a)
+        - 0.002697 * np.cos(3 * a)
+        + 0.00148 * np.sin(3 * a)
+    )
+    phi = np.deg2rad(lat[:, None])
+    return np.sin(phi) * np.sin(dec) + np.cos(phi) * np.cos(dec) * np.cos(
+        np.deg2rad(lon + 15 * hour + e / 4 - 180)
+    )
+
+
+def visible(args):
+    t, b, s = args
+    factor = 4 if b == 3 else 2
+    url = (
+        AHI
+        + f"AHI-L1b-FLDK/{t:%Y/%m/%d/%H%M}/HS_H09_{t:%Y%m%d_%H%M}_B{b:02}_FLDK_R{20//factor:02}_S{s+1:02}10.DAT.bz2"
+    )
+    buf = bz2.decompress(download(url))
+    i = 0
+    for block in range(1, 12):
+        assert buf[i] == block
+        if block == 5:
+            band, w, _, _, _, gain, offset, coef = struct.unpack_from(
+                "<HdH2H3d", buf, i + 3
+            )
+            assert band == b and 0 < coef < 1
+        i += struct.unpack_from("<H", buf, i + 1)[0]
+    counts = np.frombuffer(buf, "<u2", offset=i).reshape(550 * factor, 5500 * factor)
+    mask = row // 550 == s
+    r, c = row[mask] % 550 * factor, col[mask] * factor
+    # Average the native 0.5/1 km pixels inside the 2 km infrared footprint.
+    accum = np.zeros(r.size, "f")
+    for j in range(factor):
+        for k in range(factor):
+            sample = counts[r + j, c + k]
+            accum += np.where(sample >= 65534, np.nan, sample)
+    return b, mask, (accum / factor**2 * gain + offset) * coef
+
+
+def daylight(t):
+    mu = illumination(t)
+    bands = np.zeros((*row.shape, 3), "f")
+    jobs = [(t, b, s) for s in np.unique(row[mu > 0.025] // 550) for b in (1, 2, 3)]
+    with ThreadPoolExecutor(3) as pool:
+        for b, mask, refl in pool.map(visible, jobs):
+            bands[:, :, 3 - b][mask] = refl
+    # Red, green, blue apparent reflectance. Reduce blue path radiance.
+    linear = (bands - [0.012, 0.029, 0.032]) / np.maximum(0.17, mu[:, :, None])
+    return np.rint(np.clip(np.nan_to_num(linear), 0, 1) ** (1 / 2.2) * 255).astype(
+        "uint8"
+    ), np.isfinite(bands).all(axis=2)
+
+
+def natural(t, level, rgb, day=None):
+    mu = illumination(t)
+    gray = rgb @ np.array([0.299, 0.587, 0.114])
+    night = np.where(
+        (level == 0)[:, :, None], [12, 25, 40], gray[:, :, None] * [0.91, 0.99, 1.06]
+    )
+    if day is None:
+        return night.clip(0, 255).astype("uint8"), "night"
+    vis, ok = day
+    alpha = (np.clip((mu - 0.025) / 0.15, 0, 1) * ok)[:, :, None]
+    return (vis * alpha + night * (1 - alpha)).clip(0, 255).astype("uint8"), (
+        "day" if alpha.min() > 0 else "mixed"
+    )
