@@ -43,6 +43,9 @@ def recent_scans(now, end):
         t -= H / 6
 
 
+from replay import scan_key
+
+
 def fetch(now):
     past, future = timeline(now)
     active = set()
@@ -50,11 +53,7 @@ def fetch(now):
     def obtain(item, name):
         t, r, l = item["time"], item["run"], item["lead"]
         sat = name == "S"
-        key = (
-            (f"S{t:%Y%m%d%H}" if t.minute == 0 else f"S{t:%Y%m%d%H%M}")
-            if sat
-            else f"{name}{r:%Y%m%d%H}-{l}"
-        )
+        key = scan_key(t) if sat else f"{name}{r:%Y%m%d%H}-{l}"
         active.add(key + ".npz")
         try:
             if sat:
@@ -97,6 +96,13 @@ def fetch(now):
         )
         for task in tasks:
             task.result()
+    # Keep recent raw products until their lightweight and HD copies are archived.
+    for i in range(24):
+        name = scan_key(
+            now.replace(minute=now.minute // 10 * 10, second=0, microsecond=0)
+            - i * H / 6
+        )
+        active.update([name + ".npz", "V" + name[1:] + ".npz"])
     for path in CACHE.glob("*.npz"):
         if path.name not in active:
             path.unlink()

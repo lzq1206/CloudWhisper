@@ -8,7 +8,7 @@ function bytes64(text) {
   for (let i = 0; i < raw.length; i++) buf[i] = raw.charCodeAt(i);
   return buf;
 }
-async function requestBytes(name) {
+async function requestBytes(name, signal) {
   const local = name.split("/").pop();
   if (embedded[local]) {
     const bytes = bytes64(embedded[local]);
@@ -21,6 +21,9 @@ async function requestBytes(name) {
   for (let i = 0; i < 2; i++) {
     const controller =
       typeof AbortController === "function" ? new AbortController() : null;
+    if (signal && signal.aborted) throw Error("cancelled");
+    const abort = () => controller && controller.abort();
+    if (signal) signal.addEventListener("abort", abort);
     let timeout;
     try {
       const task = async () => {
@@ -49,6 +52,7 @@ async function requestBytes(name) {
       error = e;
     } finally {
       clearTimeout(timeout);
+      if (signal) signal.removeEventListener("abort", abort);
     }
   }
   throw error;

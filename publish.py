@@ -1,3 +1,5 @@
+from replay import ARCHIVE, thumbnail
+
 """Generate a progressive, self-contained first view and a full offline snapshot."""
 
 import base64
@@ -139,9 +141,18 @@ def main():
         "loader.js",
     ):
         shutil.copyfile(SITE / filename, DIST / filename)
+    for f in meta.get("replay", []):
+        for path in (ARCHIVE / f["S"]).glob("S*"):
+            shutil.copyfile(path, DATA / path.name)
+            if path.suffix in (".mini", ".bin"):
+                used.add(path.name)
     for f in meta["past"]:
         if "S" in f:
             level, rgb = prepare(f)
+            key = f["S"]
+            with Image.open(DATA / (key + "-rgb.webp")) as photo:
+                thumbnail(DATA, key, level, rgb, np.asarray(photo))
+            used.update([key + ".mini", key + "-rgb.mini"])
             used.add(f["S"] + ".mask")
             last = f
     base = (SITE / "index.html").read_text().split('<script src="loader.js"')[0]

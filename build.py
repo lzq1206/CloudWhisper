@@ -1,3 +1,4 @@
+from replay import backfill
 from regional import regional
 from weather import natural, illumination
 from weather import CACHE, OUT, Image, np, weights, json, datetime, timezone
@@ -78,6 +79,9 @@ def main():
         extra.pop("lead")
         extra["live"] = True
         history.append(extra)
+    observed = {datetime.fromisoformat(f["time"]) for f in history if "S" in f}
+    dense = backfill(max(observed), observed)
+    print("Additional 10-minute scans:", len(dense), flush=True)
     forecast = [product(f) for f in future]
     paired = [f for f in history if "ECScore" in f and "GFSScore" in f]
     print(
@@ -103,7 +107,11 @@ def main():
     (OUT / "index.json").write_text(
         json.dumps(
             dict(
-                updated=now.isoformat(), past=history, future=forecast, summary=summary
+                updated=now.isoformat(),
+                replay=dense,
+                past=history,
+                future=forecast,
+                summary=summary,
             ),
             allow_nan=False,
         )

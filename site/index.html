@@ -72,6 +72,14 @@
           ><button id="backNow">回到最新实况</button>
         </div>
         <div class="time">
+          <div id="replayBar">
+            <div id="spanHours" aria-label="卫星回放范围">
+              <button class="on">3 小时</button><button>6 小时</button
+              ><button>12 小时</button><button>24 小时</button
+              ><button>48 小时</button>
+            </div>
+            <span id="quality"></span>
+          </div>
           <div class="row">
             <b id="date"></b><small>北京时间</small><span id="step"></span
             ><button id="prev" aria-label="上一帧">{{ChevronLeft}}</button
@@ -215,7 +223,11 @@
     </p>
     <p>
       地图覆盖
-      90°–150°E、10°–55°N。拖动平移，滚轮或按钮缩放。时间均为北京时间，卫星帧按扫描开始时间标记。后台计划每 20 分钟抓取最新可用观测，在线页面每 5 分钟检查更新。预报检验使用每 3 小时的配对数据，最新卫星图与检验时间可能不同。源站及发布可能延迟。
+      90°–150°E、10°–55°N。拖动平移，滚轮或按钮缩放。时间均为北京时间，卫星帧按扫描开始时间标记。后台计划每
+      10 分钟抓取最新可用观测，在线页面每 5
+      分钟检查更新。卫星回放按实拍时间排列，目标间隔 10
+      分钟，缺帧时会跳到下一张实拍图。播放使用轻量图，暂停后在线加载高清图。离线版的新增时次仅保留轻量图。预报检验使用每
+      3 小时的配对数据，最新卫星图与检验时间可能不同。源站及发布可能延迟。
     </p>
     <p>
       葵花 9 号红外亮温、分裂窗与短波红外差异用于增强纹理，昼夜共用。颜色按 NOAA

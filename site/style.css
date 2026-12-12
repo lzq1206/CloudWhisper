@@ -820,3 +820,49 @@ dialog::backdrop {
     padding-inline: 11px;
   }
 }
+
+#replayBar,
+#spanHours {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+#replayBar {
+  margin-bottom: 12px;
+  justify-content: space-between;
+}
+#spanHours button {
+  padding: 5px 10px;
+  font-size: 13px;
+  color: #bdcad6;
+  border-radius: 14px;
+}
+#spanHours button.on {
+  background: #ffffff19;
+  color: white;
+}
+#quality {
+  font-size: 12px;
+  color: var(--mint);
+}
+.expanded #viewer > * {
+  width: min(100vw, calc((100dvh - 188px) * 4 / 3));
+}
+@media (max-width: 650px) {
+  #replayBar {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  #spanHours {
+    width: 100%;
+    gap: 0;
+    justify-content: space-between;
+  }
+  #spanHours button {
+    padding: 5px 7px;
+    font-size: 12px;
+  }
+  #quality {
+    font-size: 11px;
+  }
+}

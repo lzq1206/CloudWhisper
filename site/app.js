@@ -45,8 +45,25 @@ let data,
   drag,
   tiles = [];
 const pairedHistory = () => data.past.filter((f) => !f.live);
+let hours = 3,
+  satelliteFrames = [];
+function rebuildFrames() {
+  const list = [...data.past.filter((f) => f.S), ...(data.replay || [])].sort(
+    (a, b) => a.time.localeCompare(b.time),
+  );
+  const start = Date.parse(list[list.length - 1].time) - hours * 3600000;
+  satelliteFrames = list.filter((f) => Date.parse(f.time) >= start);
+}
+group("spanHours", (i) => {
+  stop();
+  const at = frame().time;
+  hours = [3, 6, 12, 24, 48][i];
+  rebuildFrames();
+  const pos = satelliteFrames.findIndex((f) => f.time === at);
+  go(pos < 0 ? latest() : pos);
+});
 const series = () =>
-    mode === 2 ? data.future : mode === 1 ? pairedHistory() : data.past,
+    mode === 2 ? data.future : mode === 1 ? pairedHistory() : satelliteFrames,
   frame = () => series()[index],
   fmt = (t) =>
     new Date(Date.parse(t) + 28800000)
@@ -73,6 +90,8 @@ function group(id, change) {
 }
 $("daylight").onclick = () => {
   stop();
+  if (!mode && !series().some((f) => f.light === "day"))
+    $("spanHours").lastElementChild.click();
   const i = lastMatch(series(), (f) => f.light === "day");
   if (i >= 0) go(i);
 };
@@ -131,12 +150,19 @@ function table(rows) {
     "</table>"
   );
 }
+function nearestPair() {
+  const t = Date.parse(frame().time);
+  return pairedHistory()
+    .filter((f) => f.ECScore && f.GFSScore)
+    .reduce((best, f) =>
+      Math.abs(Date.parse(f.time) - t) < Math.abs(Date.parse(best.time) - t)
+        ? f
+        : best,
+    );
+}
 function stats() {
   if (mode === 2) return;
-  const comparison = frame().live
-    ? lastMatch(data.past, (f) => f.ECScore && f.GFSScore)
-    : index;
-  const selected = data.past[comparison];
+  const selected = frame().live ? nearestPair() : frame();
   const valid = (period ? pairedHistory() : [selected]).filter((f) =>
     models.every(
       (k) => f[k + "Score"] && f[k + "Score"].every(Number.isFinite),
@@ -202,7 +228,7 @@ async function asset(file) {
     obj.length !== (file.endsWith(".mask") ? 1205 * 905 : 3 * N)
   )
     throw Error(file);
-  if (cache.size >= 42) cache.delete(cache.keys().next().value);
+  if (cache.size >= 12) cache.delete(cache.keys().next().value);
   cache.set(file, obj);
   return obj;
 }
@@ -215,7 +241,7 @@ function raster(w, h, paint) {
   return c;
 }
 function sat(rgb, mask) {
-  return raster(1205, 905, (g, w, h) => {
+  return raster(rgb.naturalWidth, rgb.naturalHeight, (g, w, h) => {
     // Keep raw class IDs out of the browser colour pipeline in production.
     let labels = mask;
     if (!(mask instanceof Uint8Array)) {
@@ -349,6 +375,10 @@ function draw() {
 }
 function local() {
   if (!point) return;
+  if (timer && !mode) {
+    $("local").textContent = "暂停回放可查看格点云量";
+    return;
+  }
   const [x, y] = point.map((v) => Math.round(v / 5));
   $("point").textContent =
     (55 - y / 4).toFixed(2) + "°N　" + (90 + x / 4).toFixed(2) + "°E";
@@ -362,14 +392,73 @@ function local() {
     ]),
   );
 }
-async function update() {
+const previews = new Map();
+function mini(f) {
+  const name = f.S + (trueColor ? "-rgb" : "") + ".mini";
+  if (!previews.has(name)) {
+    const controller = new AbortController();
+    const entry = { controller };
+    entry.ready = requestBytes("data/" + name, controller.signal)
+      .then(async (bytes) => {
+        const size = new DataView(bytes.buffer, bytes.byteOffset).getUint32(
+          0,
+          true,
+        );
+        const mask = fflate.gunzipSync(bytes.subarray(4, 4 + size));
+        const img = await imageFromBytes(bytes.subarray(4 + size), name);
+        if (mask.length !== img.naturalWidth * img.naturalHeight)
+          throw Error("preview");
+        return { img, mask };
+      })
+      .catch(() => {
+        if (previews.get(name) === entry) previews.delete(name);
+        return null;
+      });
+    previews.set(name, entry);
+    if (previews.size > 5) {
+      const oldest = previews.keys().next().value;
+      previews.get(oldest).controller.abort();
+      previews.delete(oldest);
+    }
+  }
+  return previews.get(name).ready;
+}
+async function update(scrub = false) {
   const token = ++seq,
     f = frame(),
     future = mode === 2,
     diff = mode === 1 && view === 2,
     overlay = mode === 1 && view === 0;
+  const small =
+    !future &&
+    (!mode || overlay) &&
+    (timer || scrub || (f.dense && window.offlineCopy));
+  let quick;
+  if (small) {
+    const pending = mini(f);
+    if (timer) {
+      for (let j = 1; j <= 2; j++) {
+        const ahead = series()[(index + j) % series().length];
+        if (ahead.S) mini(ahead);
+      }
+    }
+    quick = await pending;
+    if (seq !== token) return;
+    if (!quick) {
+      if (timer) {
+        $("quality").textContent = "跳过缺失帧";
+        return;
+      }
+      failure("回放帧暂不可用，请重试。");
+      return;
+    }
+  }
+  $("replayBar").hidden = !!mode;
+  $("quality").textContent =
+    (small ? "轻量回放" : "高清实况") + " · " + series().length + " 帧";
   const photo = trueColor && (!mode || overlay) && f.light;
-  $("daylight").hidden = !trueColor || !series().some((t) => t.light === "day");
+  $("daylight").hidden =
+    !trueColor || !(mode ? series() : data.past).some((t) => t.light === "day");
   $("photo").hidden = !!mode && !overlay;
   $("controls").hidden = !mode;
   $("stats").hidden = future;
@@ -390,8 +479,8 @@ async function update() {
     (_, i) =>
       "<span>" +
       fmt(series()[Math.round((i * (series().length - 1)) / 4)].time).slice(
-        0,
-        future ? 5 : 8,
+        !mode && hours <= 12 ? 6 : 0,
+        future ? 5 : !mode && hours <= 12 ? 11 : 8,
       ) +
       "</span>",
   ).join("");
@@ -450,10 +539,7 @@ async function update() {
     });
   }
   $("period").children[0].textContent = f.live
-    ? "最近配对 " +
-      fmt(
-        data.past[lastMatch(data.past, (t) => t.ECScore && t.GFSScore)].time,
-      ).slice(6)
+    ? "最近配对 " + fmt(nearestPair().time).slice(6)
     : "所选时次";
   stats();
   if ($("preview") && (mode || index !== latest() || trueColor || layer))
@@ -461,13 +547,21 @@ async function update() {
   $("failure").hidden = true;
   fields = {};
   tiles = [];
-  draw();
+  if (!small) draw();
   local();
   $("notice").textContent = "加载中…";
   try {
     const need = !mode || overlay;
     if (((need || diff) && !f.S) || (mode && !f[key()])) throw Error("missing");
-    const list = ["S", ...models].filter((k) => f[k]);
+    const list = (
+      timer || scrub
+        ? mode === 0
+          ? []
+          : diff
+            ? ["S", key()]
+            : [key()]
+        : ["S", ...models]
+    ).filter((k) => f[k]);
     const missing = [];
     const arrays = list.map(async (k) => {
       try {
@@ -481,10 +575,12 @@ async function update() {
       }
     });
     if (need) {
-      const [rgb, mask] = await Promise.all([
-        asset(f.S + (photo ? "-rgb.webp" : ".webp")),
-        (!photo || layer) && asset(f.S + (window.files ? ".mask" : ".png")),
-      ]);
+      const [rgb, mask] = quick
+        ? [quick.img, (!photo || layer) && quick.mask]
+        : await Promise.all([
+            asset(f.S + (photo ? "-rgb.webp" : ".webp")),
+            (!photo || layer) && asset(f.S + (window.files ? ".mask" : ".png")),
+          ]);
       if (seq !== token) return;
       tiles.push([mask ? sat(rgb, mask) : rgb, false]);
       $("notice").textContent = "";
@@ -538,7 +634,12 @@ if (window.offlineCopy) {
   $("accessNote").textContent = "离线快照 · 数据固定在下载时次，不自动更新";
 }
 
+let generation = 0;
 function stop() {
+  generation++;
+  seq++;
+  for (const e of previews.values()) e.controller.abort();
+  previews.clear();
   clearTimeout(timer);
   timer = null;
   $("play").setAttribute("aria-pressed", "false");
@@ -548,22 +649,50 @@ function go(i) {
   index = (i + series().length) % series().length;
   return update();
 }
+let scrubDelay;
 $("slider").oninput = (e) => {
   stop();
-  go(+e.target.value);
+  clearTimeout(scrubDelay);
+  index = +e.target.value;
+  const target = frame();
+  $("date").textContent = fmt(target.time);
+  scrubDelay = setTimeout(() => update(true), 60);
 };
-$("prev").onclick = () => go(index - 1);
-$("next").onclick = () => go(index + 1);
+$("slider").onchange = () => {
+  clearTimeout(scrubDelay);
+  update();
+};
+$("prev").onclick = () => {
+  stop();
+  go(index - 1);
+};
+$("next").onclick = () => {
+  stop();
+  go(index + 1);
+};
 $("play").onclick = () => {
   if (!data) return;
-  if (timer) return stop();
+  if (timer) {
+    stop();
+    return update();
+  }
+  const id = ++generation;
   $("play").setAttribute("aria-pressed", "true");
   async function advance() {
+    if (generation !== id) return;
+    const start = performance.now();
     await go(index + 1);
-    if (timer) timer = setTimeout(advance, 900);
+    if (generation === id)
+      timer = setTimeout(
+        advance,
+        Math.max(25, (mode ? 750 : 400) - (performance.now() - start)),
+      );
   }
   timer = setTimeout(advance, 0);
 };
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden && timer) stop();
+});
 function pos(e) {
   const box = canvas.getBoundingClientRect();
   return [
@@ -627,6 +756,7 @@ function latest() {
 readJSON("data/index.json")
   .then((d) => {
     data = d;
+    rebuildFrames();
     index = latest();
     statusTime();
     if (!window.offlineCopy) {
@@ -726,6 +856,7 @@ async function checkWeather() {
     !data ||
     window.offlineCopy ||
     checking ||
+    timer ||
     document.hidden ||
     !window.snapshotComplete
   )
@@ -751,6 +882,7 @@ async function checkWeather() {
     regionalScores = scores;
     nearby = new Uint16Array(bytes.slice().buffer);
     data = next;
+    rebuildFrames();
     index = series().findIndex((f) => f.time === at);
     if (follow || index < 0) index = mode === 2 ? 0 : latest();
     if (point && geometryReady) {

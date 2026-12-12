@@ -16,6 +16,16 @@ class WeatherTests(unittest.TestCase):
             self.assertTrue(all(a - b == H / 6 for a, b in zip(slots, slots[1:])))
             self.assertEqual(slots[-1] - past[0]["time"], H / 6)
 
+    def test_replay_rollover(self):
+        from replay import slots, scan_key, STEP
+
+        end = datetime(2026, 1, 1, 0, 10, tzinfo=timezone.utc)
+        times = list(slots(end, {end - STEP}))
+        self.assertEqual(times[0].day, 31)
+        self.assertEqual(len(times), 287)
+        self.assertEqual(times[-1], end - 48 * H)
+        self.assertEqual(len(set(map(scan_key, times))), len(times))
+
     def test_cycles(self):
         for hour in range(24):
             now = datetime(2026, 1, 1, hour, 42, tzinfo=timezone.utc)

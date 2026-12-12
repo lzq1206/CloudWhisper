@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
   schedule:
-    - cron: '19,39,59 * * * *'
+    - cron: '9,19,29,39,49,59 * * * *'
 permissions:
   contents: read
   pages: write
